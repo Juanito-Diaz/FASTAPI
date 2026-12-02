@@ -97,10 +97,11 @@ def get_movie(id: int = Path(ge=1, le=100)):
 
 
 @app.get('/movies/', tags=['Movies'])
-def get_movies_by_category(category: str = Query(min_length=3, max_length=15)):
+def get_movies_by_category(category: str = Query(min_length=3, max_length=50)):
     db = Session()
     try:
-        data = db.query(ModelMovie).filter(ModelMovie.category == category).all()
+        term = category.strip()
+        data = db.query(ModelMovie).filter(ModelMovie.category.ilike(f'%{term}%')).all()
         if not data:
             return JSONResponse(status_code=404, content={'message': 'Recurso no encontrado'})
         return JSONResponse(status_code=200, content=jsonable_encoder(data))

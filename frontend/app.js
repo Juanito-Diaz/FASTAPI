@@ -5,22 +5,40 @@ const STORAGE_KEYS = {
 };
 
 const els = {
+  apiHostToggleBtn: document.getElementById('apiHostToggleBtn'),
+  apiHostLabel: document.getElementById('apiHostLabel'),
+  apiEditorBar: document.getElementById('apiEditorBar'),
+  apiUrlForm: document.getElementById('apiUrlForm'),
   apiUrlInput: document.getElementById('apiUrlInput'),
-  saveApiUrlBtn: document.getElementById('saveApiUrlBtn'),
-  authStatusBadge: document.getElementById('authStatusBadge'),
+  closeApiEditorBtn: document.getElementById('closeApiEditorBtn'),
+
+  openCreateModalBtn: document.getElementById('openCreateModalBtn'),
+  logoutBtn: document.getElementById('logoutBtn'),
   toastArea: document.getElementById('toastArea'),
 
+  loginPanel: document.getElementById('loginPanel'),
   loginForm: document.getElementById('loginForm'),
   loginEmail: document.getElementById('loginEmail'),
   loginPassword: document.getElementById('loginPassword'),
-  loginBtn: document.getElementById('loginBtn'),
-  logoutBtn: document.getElementById('logoutBtn'),
-  copyTokenBtn: document.getElementById('copyTokenBtn'),
-  tokenPreview: document.getElementById('tokenPreview'),
+  fillDemoBtn: document.getElementById('fillDemoBtn'),
 
+  workspacePanel: document.getElementById('workspacePanel'),
+  copyTokenBtn: document.getElementById('copyTokenBtn'),
+  movieCount: document.getElementById('movieCount'),
+  searchByIdForm: document.getElementById('searchByIdForm'),
+  searchIdInput: document.getElementById('searchIdInput'),
+  filterCategoryForm: document.getElementById('filterCategoryForm'),
+  filterCategoryInput: document.getElementById('filterCategoryInput'),
+  loadAllBtn: document.getElementById('loadAllBtn'),
+  categoryChips: document.getElementById('categoryChips'),
+  moviesGrid: document.getElementById('moviesGrid'),
+  emptyState: document.getElementById('emptyState'),
+
+  movieDialog: document.getElementById('movieDialog'),
+  movieDialogTitle: document.getElementById('movieDialogTitle'),
+  closeModalBtn: document.getElementById('closeModalBtn'),
+  cancelModalBtn: document.getElementById('cancelModalBtn'),
   movieForm: document.getElementById('movieForm'),
-  movieFormTitle: document.getElementById('movieFormTitle'),
-  movieFormEndpoint: document.getElementById('movieFormEndpoint'),
   editingMovieId: document.getElementById('editingMovieId'),
   movieTitle: document.getElementById('movieTitle'),
   movieOverview: document.getElementById('movieOverview'),
@@ -28,19 +46,10 @@ const els = {
   movieRating: document.getElementById('movieRating'),
   movieCategory: document.getElementById('movieCategory'),
   movieSubmitBtn: document.getElementById('movieSubmitBtn'),
-  cancelEditBtn: document.getElementById('cancelEditBtn'),
-
-  loadAllBtn: document.getElementById('loadAllBtn'),
-  searchByIdForm: document.getElementById('searchByIdForm'),
-  searchIdInput: document.getElementById('searchIdInput'),
-  filterCategoryForm: document.getElementById('filterCategoryForm'),
-  filterCategoryInput: document.getElementById('filterCategoryInput'),
-  catalogCount: document.getElementById('catalogCount'),
-  activeQueryLabel: document.getElementById('activeQueryLabel'),
-  moviesContainer: document.getElementById('moviesContainer'),
 };
 
-let currentMovies = [];
+let knownCategories = [];
+let activeChip = 'ALL';
 
 function normalizeBaseUrl(url) {
   return (url || '').trim().replace(/\/+$/, '');
@@ -48,6 +57,15 @@ function normalizeBaseUrl(url) {
 
 function getApiBaseUrl() {
   return normalizeBaseUrl(localStorage.getItem(STORAGE_KEYS.apiUrl) || DEFAULT_API_URL);
+}
+
+function updateHostLabel() {
+  const url = getApiBaseUrl();
+  try {
+    els.apiHostLabel.textContent = new URL(url).host;
+  } catch {
+    els.apiHostLabel.textContent = url || 'Sin API';
+  }
 }
 
 function getToken() {
@@ -84,12 +102,8 @@ function showToast(message, type = 'info') {
 }
 
 function extractErrorMessage(data, status) {
-  if (!data) {
-    return `Error HTTP ${status}`;
-  }
-  if (typeof data.detail === 'string') {
-    return data.detail;
-  }
+  if (!data) return `Error HTTP ${status}`;
+  if (typeof data.detail === 'string') return data.detail;
   if (Array.isArray(data.detail)) {
     return data.detail
       .map((item) => {
@@ -98,16 +112,14 @@ function extractErrorMessage(data, status) {
       })
       .join(' | ');
   }
-  if (typeof data.message === 'string') {
-    return data.message;
-  }
+  if (typeof data.message === 'string') return data.message;
   return `Error HTTP ${status}`;
 }
 
 async function apiRequest(path, options = {}) {
   const baseUrl = getApiBaseUrl();
   if (!baseUrl) {
-    throw new Error('Configura una URL válida de la API.');
+    throw new Error('Configura una URL válida para la API.');
   }
 
   const headers = {
@@ -143,34 +155,25 @@ async function apiRequest(path, options = {}) {
 }
 
 function renderAuthState() {
-  const token = getToken();
-  if (token) {
-    els.authStatusBadge.textContent = 'Sesión JWT activa';
-    els.authStatusBadge.className = 'badge badge-ok';
-    els.logoutBtn.disabled = false;
-    els.copyTokenBtn.disabled = false;
-    els.tokenPreview.textContent = token;
-  } else {
-    els.authStatusBadge.textContent = 'Sin sesión JWT';
-    els.authStatusBadge.className = 'badge badge-warn';
-    els.logoutBtn.disabled = true;
-    els.copyTokenBtn.disabled = true;
-    els.tokenPreview.textContent = 'No autenticado. Inicia sesión para obtener el token.';
-  }
+  const loggedIn = Boolean(getToken());
+  els.loginPanel.hidden = loggedIn;
+  els.workspacePanel.hidden = !loggedIn;
+  els.logoutBtn.hidden = !loggedIn;
+  els.openCreateModalBtn.hidden = !loggedIn;
 }
 
-function resetMovieForm() {
+function openCreateModal() {
   els.editingMovieId.value = '';
   els.movieForm.reset();
-  els.movieYear.value = '2023';
+  els.movieYear.value = '2024';
   els.movieRating.value = '8.5';
-  els.movieFormTitle.textContent = '2. Nueva Película';
-  els.movieFormEndpoint.textContent = 'POST /movies';
-  els.movieSubmitBtn.textContent = 'Crear película';
-  els.cancelEditBtn.hidden = true;
+  els.movieDialogTitle.textContent = 'Nueva película';
+  els.movieSubmitBtn.textContent = 'Guardar';
+  els.movieDialog.showModal();
+  els.movieTitle.focus();
 }
 
-function startEditMovie(movie) {
+function openEditModal(movie) {
   els.editingMovieId.value = String(movie.id);
   els.movieTitle.value = movie.title;
   els.movieOverview.value = movie.overview;
@@ -178,151 +181,238 @@ function startEditMovie(movie) {
   els.movieRating.value = String(movie.rating);
   els.movieCategory.value = movie.category;
 
-  els.movieFormTitle.textContent = `2. Editando Película #${movie.id}`;
-  els.movieFormEndpoint.textContent = `PUT /movies/${movie.id}`;
+  els.movieDialogTitle.textContent = `Editar película #${movie.id}`;
   els.movieSubmitBtn.textContent = 'Guardar cambios';
-  els.cancelEditBtn.hidden = false;
+  els.movieDialog.showModal();
   els.movieTitle.focus();
 }
 
-function renderMovies(movies, queryLabel = '') {
-  currentMovies = Array.isArray(movies) ? movies : [];
-  const total = currentMovies.length;
-  els.catalogCount.textContent = `${total} ${total === 1 ? 'película mostrada' : 'películas mostradas'}`;
-  if (queryLabel) {
-    els.activeQueryLabel.textContent = queryLabel;
-  }
+function createActionIcon(pathMarkup) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.8');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = pathMarkup;
+  return svg;
+}
 
-  els.moviesContainer.innerHTML = '';
+function renderCategoryChips() {
+  els.categoryChips.innerHTML = '';
+  if (knownCategories.length === 0) return;
+
+  const allChip = document.createElement('button');
+  allChip.type = 'button';
+  allChip.className = `chip ${activeChip === 'ALL' ? 'chip-active' : ''}`;
+  allChip.textContent = 'Todas';
+  allChip.addEventListener('click', () => loadAllMovies(false));
+  els.categoryChips.appendChild(allChip);
+
+  knownCategories.forEach((cat) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `chip ${activeChip === cat ? 'chip-active' : ''}`;
+    btn.textContent = cat;
+    btn.addEventListener('click', () => filterByCategory(cat));
+    els.categoryChips.appendChild(btn);
+  });
+}
+
+function renderMovies(movies, rememberCategories = false) {
+  const list = Array.isArray(movies) ? movies : [];
+  const total = list.length;
+  els.movieCount.textContent = `${total} ${total === 1 ? 'película' : 'películas'}`;
+
+  if (rememberCategories) {
+    knownCategories = [...new Set(list.map((m) => m.category).filter(Boolean))];
+  }
+  renderCategoryChips();
+
+  els.moviesGrid.innerHTML = '';
 
   if (total === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'empty-state';
-    empty.innerHTML = '<p>No se encontraron películas para esta consulta.</p>';
-    els.moviesContainer.appendChild(empty);
+    els.emptyState.hidden = false;
     return;
   }
 
-  currentMovies.forEach((movie) => {
+  els.emptyState.hidden = true;
+
+  list.forEach((movie) => {
     const card = document.createElement('article');
     card.className = 'movie-card';
 
     const top = document.createElement('div');
-    top.className = 'movie-top';
+    top.className = 'card-top';
 
-    const idSpan = document.createElement('span');
-    idSpan.className = 'movie-id';
-    idSpan.textContent = `ID #${movie.id}`;
+    const badges = document.createElement('div');
+    badges.className = 'card-badges';
 
-    const ratingSpan = document.createElement('span');
-    ratingSpan.className = 'movie-rating';
-    ratingSpan.textContent = `★ ${Number(movie.rating).toFixed(1)}`;
+    const catPill = document.createElement('span');
+    catPill.className = 'cat-pill';
+    catPill.textContent = movie.category;
 
-    top.appendChild(idSpan);
-    top.appendChild(ratingSpan);
+    const idLabel = document.createElement('span');
+    idLabel.className = 'id-label';
+    idLabel.textContent = `#${movie.id}`;
+
+    badges.appendChild(catPill);
+    badges.appendChild(idLabel);
+
+    const ratingPill = document.createElement('span');
+    ratingPill.className = 'rating-pill';
+    ratingPill.textContent = `★ ${Number(movie.rating).toFixed(1)}`;
+
+    top.appendChild(badges);
+    top.appendChild(ratingPill);
 
     const body = document.createElement('div');
-    const title = document.createElement('h3');
-    title.className = 'movie-title';
-    title.textContent = movie.title;
 
-    const overview = document.createElement('p');
-    overview.className = 'movie-overview';
-    overview.textContent = movie.overview;
+    const titleRow = document.createElement('div');
+    titleRow.className = 'card-title-row';
 
-    const meta = document.createElement('div');
-    meta.className = 'movie-meta';
+    const titleEl = document.createElement('h2');
+    titleEl.className = 'card-title';
+    titleEl.textContent = movie.title;
 
-    const categoryPill = document.createElement('span');
-    categoryPill.className = 'meta-pill';
-    categoryPill.textContent = movie.category;
+    const yearEl = document.createElement('span');
+    yearEl.className = 'card-year';
+    yearEl.textContent = `(${movie.year})`;
 
-    const yearPill = document.createElement('span');
-    yearPill.className = 'meta-pill';
-    yearPill.textContent = `Año: ${movie.year}`;
+    titleRow.appendChild(titleEl);
+    titleRow.appendChild(yearEl);
 
-    meta.appendChild(categoryPill);
-    meta.appendChild(yearPill);
+    const overviewEl = document.createElement('p');
+    overviewEl.className = 'card-overview';
+    overviewEl.textContent = movie.overview;
 
-    body.appendChild(title);
-    body.appendChild(overview);
-    body.appendChild(meta);
+    body.appendChild(titleRow);
+    body.appendChild(overviewEl);
 
-    const actions = document.createElement('div');
-    actions.className = 'movie-actions';
+    const footer = document.createElement('div');
+    footer.className = 'card-footer';
 
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
-    editBtn.className = 'btn btn-secondary btn-sm';
-    editBtn.textContent = 'Editar';
-    editBtn.addEventListener('click', () => startEditMovie(movie));
+    editBtn.className = 'card-action';
+    editBtn.appendChild(createActionIcon('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'));
+    editBtn.append('Editar');
+    editBtn.addEventListener('click', () => openEditModal(movie));
 
     const deleteBtn = document.createElement('button');
     deleteBtn.type = 'button';
-    deleteBtn.className = 'btn btn-danger-outline btn-sm';
-    deleteBtn.textContent = 'Eliminar';
+    deleteBtn.className = 'card-action card-action-danger';
+    deleteBtn.appendChild(createActionIcon('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/>'));
+    deleteBtn.append('Eliminar');
     deleteBtn.addEventListener('click', () => handleDeleteMovie(movie));
 
-    actions.appendChild(editBtn);
-    actions.appendChild(deleteBtn);
+    footer.appendChild(editBtn);
+    footer.appendChild(deleteBtn);
 
     card.appendChild(top);
     card.appendChild(body);
-    card.appendChild(actions);
-    els.moviesContainer.appendChild(card);
+    card.appendChild(footer);
+    els.moviesGrid.appendChild(card);
   });
 }
 
-async function loadAllMovies() {
+async function loadAllMovies(showSuccessToast = false) {
   if (!getToken()) {
-    showToast('Debes iniciar sesión con JWT para consultar GET /movies.', 'error');
+    showToast('Inicia sesión para consultar las películas.', 'error');
     return;
   }
   try {
+    activeChip = 'ALL';
     const movies = await apiRequest('/movies');
-    renderMovies(movies, 'GET /movies (Bearer JWT)');
-    showToast(`Catálogo cargado: ${movies.length} película(s).`, 'success');
+    renderMovies(movies, true);
+    if (showSuccessToast) {
+      showToast(`Catálogo actualizado (${movies.length}).`, 'success');
+    }
   } catch (err) {
-    showToast(`Error al cargar películas: ${err.message}`, 'error');
+    showToast(err.message, 'error');
+  }
+}
+
+async function filterByCategory(category) {
+  try {
+    activeChip = category;
+    const movies = await apiRequest(`/movies/?category=${encodeURIComponent(category)}`);
+    renderMovies(movies, false);
+  } catch (err) {
+    renderMovies([], false);
+    showToast(err.message, 'error');
   }
 }
 
 async function handleDeleteMovie(movie) {
-  const confirmed = window.confirm(`¿Eliminar la película "${movie.title}" (ID #${movie.id})?`);
+  const confirmed = window.confirm(`¿Eliminar "${movie.title}"?`);
   if (!confirmed) return;
 
   try {
     const res = await apiRequest(`/movies/${movie.id}`, { method: 'DELETE' });
     showToast(res.message || 'Película eliminada.', 'success');
-    if (els.editingMovieId.value === String(movie.id)) {
-      resetMovieForm();
-    }
-    if (getToken()) {
-      await loadAllMovies();
-    } else {
-      renderMovies(
-        currentMovies.filter((item) => item.id !== movie.id),
-        `DELETE /movies/${movie.id}`
-      );
-    }
+    await loadAllMovies(false);
   } catch (err) {
-    showToast(`Error al eliminar: ${err.message}`, 'error');
+    showToast(err.message, 'error');
   }
 }
 
-els.saveApiUrlBtn.addEventListener('click', () => {
+// Light-dismiss fallback for browsers without native closedby="any"
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  const isOutsideDialog = (event, dialog) => {
+    const r = dialog.getBoundingClientRect();
+    return event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom;
+  };
+  let pressedOutside = false;
+  els.movieDialog.addEventListener('pointerdown', (e) => {
+    pressedOutside = isOutsideDialog(e, els.movieDialog);
+  });
+  els.movieDialog.addEventListener('pointerup', (e) => {
+    if (pressedOutside && isOutsideDialog(e, els.movieDialog)) {
+      els.movieDialog.close();
+    }
+  });
+}
+
+els.apiHostToggleBtn.addEventListener('click', () => {
+  const isHidden = els.apiEditorBar.hidden;
+  els.apiEditorBar.hidden = !isHidden;
+  els.apiHostToggleBtn.setAttribute('aria-expanded', String(isHidden));
+  if (isHidden) {
+    els.apiUrlInput.focus();
+  }
+});
+
+els.closeApiEditorBtn.addEventListener('click', () => {
+  els.apiEditorBar.hidden = true;
+  els.apiHostToggleBtn.setAttribute('aria-expanded', 'false');
+});
+
+els.apiUrlForm.addEventListener('submit', (e) => {
+  e.preventDefault();
   const normalized = normalizeBaseUrl(els.apiUrlInput.value);
   if (!normalized) {
-    showToast('Ingresa una URL válida para la API.', 'error');
+    showToast('Ingresa una URL válida.', 'error');
     return;
   }
   localStorage.setItem(STORAGE_KEYS.apiUrl, normalized);
   els.apiUrlInput.value = normalized;
-  showToast(`URL de la API actualizada: ${normalized}`, 'info');
+  updateHostLabel();
+  els.apiEditorBar.hidden = true;
+  els.apiHostToggleBtn.setAttribute('aria-expanded', 'false');
+  showToast('URL de la API actualizada.', 'info');
 });
 
-els.loginForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
+els.fillDemoBtn.addEventListener('click', () => {
+  els.loginEmail.value = 'briandevita16@gmail.com';
+  els.loginPassword.value = '123';
+  els.loginEmail.focus();
+});
+
+els.loginForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
   const email = els.loginEmail.value.trim();
   const password = els.loginPassword.value;
 
@@ -332,24 +422,22 @@ els.loginForm.addEventListener('submit', async (event) => {
       body: JSON.stringify({ email, password }),
     });
     if (typeof token !== 'string' || !token) {
-      throw new Error('La API no devolvió un token JWT válido.');
+      throw new Error('No se recibió un token JWT válido.');
     }
     setToken(token);
-    showToast('Sesión iniciada correctamente. Token JWT guardado.', 'success');
-    await loadAllMovies();
+    showToast('Sesión iniciada correctamente.', 'success');
+    await loadAllMovies(false);
   } catch (err) {
-    showToast(`Error de autenticación: ${err.message}`, 'error');
+    showToast(err.message, 'error');
   }
 });
 
 els.logoutBtn.addEventListener('click', () => {
   setToken('');
-  currentMovies = [];
-  els.moviesContainer.innerHTML =
-    '<div class="empty-state"><p>Sesión cerrada. Inicia sesión para consultar GET /movies.</p></div>';
-  els.catalogCount.textContent = '0 películas mostradas';
-  els.activeQueryLabel.textContent = 'Sesión cerrada';
-  showToast('Sesión JWT cerrada.', 'info');
+  knownCategories = [];
+  els.moviesGrid.innerHTML = '';
+  els.categoryChips.innerHTML = '';
+  showToast('Sesión cerrada.', 'info');
 });
 
 els.copyTokenBtn.addEventListener('click', async () => {
@@ -359,12 +447,16 @@ els.copyTokenBtn.addEventListener('click', async () => {
     await navigator.clipboard.writeText(token);
     showToast('Token JWT copiado al portapapeles.', 'info');
   } catch {
-    showToast('No se pudo copiar automáticamente el token.', 'error');
+    showToast('No se pudo copiar el token.', 'error');
   }
 });
 
-els.movieForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
+els.openCreateModalBtn.addEventListener('click', openCreateModal);
+els.closeModalBtn.addEventListener('click', () => els.movieDialog.close());
+els.cancelModalBtn.addEventListener('click', () => els.movieDialog.close());
+
+els.movieForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
   const editingId = els.editingMovieId.value;
   const payload = {
     title: els.movieTitle.value.trim(),
@@ -386,56 +478,44 @@ els.movieForm.addEventListener('submit', async (event) => {
         method: 'POST',
         body: JSON.stringify(payload),
       });
-      showToast(res.message || 'Película creada.', 'success');
+      showToast(res.message || 'Película agregada.', 'success');
     }
-
-    resetMovieForm();
-    if (getToken()) {
-      await loadAllMovies();
-    }
+    els.movieDialog.close();
+    await loadAllMovies(false);
   } catch (err) {
-    showToast(`Error al guardar película: ${err.message}`, 'error');
+    showToast(err.message, 'error');
   }
 });
 
-els.cancelEditBtn.addEventListener('click', () => {
-  resetMovieForm();
-  showToast('Edición cancelada.', 'info');
-});
+els.loadAllBtn.addEventListener('click', () => loadAllMovies(true));
 
-els.loadAllBtn.addEventListener('click', loadAllMovies);
-
-els.searchByIdForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
+els.searchByIdForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
   const id = Number(els.searchIdInput.value);
   if (!id) return;
 
   try {
+    activeChip = '';
     const movie = await apiRequest(`/movies/${id}`);
-    renderMovies([movie], `GET /movies/${id}`);
-    showToast(`Película #${id} encontrada.`, 'success');
+    renderMovies([movie], false);
   } catch (err) {
-    renderMovies([], `GET /movies/${id}`);
-    showToast(`Búsqueda por ID: ${err.message}`, 'error');
+    renderMovies([], false);
+    showToast(err.message, 'error');
   }
 });
 
-els.filterCategoryForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
+els.filterCategoryForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
   const category = els.filterCategoryInput.value.trim();
   if (!category) return;
-
-  try {
-    const movies = await apiRequest(`/movies/?category=${encodeURIComponent(category)}`);
-    renderMovies(movies, `GET /movies/?category=${category}`);
-    showToast(`Se encontraron ${movies.length} película(s) en "${category}".`, 'success');
-  } catch (err) {
-    renderMovies([], `GET /movies/?category=${category}`);
-    showToast(`Filtro por categoría: ${err.message}`, 'error');
-  }
+  await filterByCategory(category);
 });
 
 (function init() {
   els.apiUrlInput.value = getApiBaseUrl();
+  updateHostLabel();
   renderAuthState();
+  if (getToken()) {
+    loadAllMovies(false);
+  }
 })();
