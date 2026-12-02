@@ -178,8 +178,7 @@
             <form id="searchByIdForm" class="search-group">
               <label for="searchIdInput">Buscar por ID</label>
               <div class="inline-input">
-                <input type="number" id="searchIdInput" min="1" max="100" placeholder="Ej. 2" required />
-                <button type="submit" class="btn btn-subtle">Buscar</button>
+                <input type="number" id="searchIdInput" min="1" max="100" placeholder="Ej. 2" />
               </div>
             </form>
 
@@ -189,19 +188,15 @@
                 <input
                   type="text"
                   id="filterCategoryInput"
-                  minlength="3"
                   maxlength="50"
                   placeholder="Ej. animada"
-                  required
                 />
-                <button type="submit" class="btn btn-subtle">Filtrar</button>
               </div>
             </form>
           </div>
 
           <div class="catalog-meta">
             <span id="catalogCount">0 películas mostradas</span>
-            <span id="activeQueryLabel" class="query-label">Sin consulta</span>
           </div>
 
           <div id="categoryChips" class="chips-row" aria-label="Filtros rápidos por categoría"></div>

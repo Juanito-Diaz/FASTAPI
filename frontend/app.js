@@ -37,14 +37,24 @@ const els = {
   filterCategoryForm: document.getElementById('filterCategoryForm'),
   filterCategoryInput: document.getElementById('filterCategoryInput'),
   catalogCount: document.getElementById('catalogCount'),
-  activeQueryLabel: document.getElementById('activeQueryLabel'),
   categoryChips: document.getElementById('categoryChips'),
   moviesContainer: document.getElementById('moviesContainer'),
 };
 
+let allMovies = [];
 let currentMovies = [];
 let knownCategories = [];
 let activeChip = 'ALL';
+let categoryDebounceTimer = null;
+let idDebounceTimer = null;
+
+function normalizeText(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
 
 function normalizeBaseUrl(url) {
   return (url || '').trim().replace(/\/+$/, '');
@@ -67,7 +77,13 @@ function setToken(token) {
   renderAuthState();
 }
 
-function showToast(message, type = 'info') {
+let toastTimer = null;
+
+function showToast(message, type = 'info', duration = 4000) {
+  if (toastTimer) {
+    clearTimeout(toastTimer);
+    toastTimer = null;
+  }
   els.toastArea.innerHTML = '';
   const toast = document.createElement('div');
   toast.className = `toast toast-${type}`;
@@ -80,11 +96,24 @@ function showToast(message, type = 'info') {
   closeBtn.className = 'toast-close';
   closeBtn.textContent = '×';
   closeBtn.setAttribute('aria-label', 'Cerrar mensaje');
-  closeBtn.addEventListener('click', () => toast.remove());
+  closeBtn.addEventListener('click', () => {
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+    toast.remove();
+  });
 
   toast.appendChild(text);
   toast.appendChild(closeBtn);
   els.toastArea.appendChild(toast);
+
+  if (duration > 0) {
+    toastTimer = setTimeout(() => {
+      toast.remove();
+      toastTimer = null;
+    }, duration);
+  }
 }
 
 function extractErrorMessage(data, status) {
@@ -208,9 +237,6 @@ function renderMovies(movies, queryLabel = '', rememberCategories = false) {
   currentMovies = Array.isArray(movies) ? movies : [];
   const total = currentMovies.length;
   els.catalogCount.textContent = `${total} ${total === 1 ? 'película mostrada' : 'películas mostradas'}`;
-  if (queryLabel) {
-    els.activeQueryLabel.textContent = queryLabel;
-  }
 
   if (rememberCategories) {
     knownCategories = [...new Set(currentMovies.map((m) => m.category).filter(Boolean))];
@@ -307,23 +333,48 @@ async function loadAllMovies(showSuccessToast = true) {
   try {
     activeChip = 'ALL';
     const movies = await apiRequest('/movies');
-    renderMovies(movies, 'GET /movies (Bearer JWT)', true);
+    allMovies = Array.isArray(movies) ? movies : [];
+    renderMovies(allMovies, 'GET /movies (Bearer JWT)', true);
     if (showSuccessToast) {
-      showToast(`Catálogo cargado: ${movies.length} película(s).`, 'success');
+      showToast(`Catálogo cargado: ${allMovies.length} película(s).`, 'success');
     }
   } catch (err) {
     showToast(`Error al cargar películas: ${err.message}`, 'error');
   }
 }
 
+function getLocalCategoryMatches(rawTerm) {
+  const norm = normalizeText(rawTerm);
+  if (!norm) return allMovies;
+  return allMovies.filter((movie) => normalizeText(movie.category).includes(norm));
+}
+
 async function filterByCategory(category) {
+  const term = category.trim();
+  if (!term) {
+    if (allMovies.length > 0) {
+      activeChip = 'ALL';
+      renderMovies(allMovies, 'GET /movies (Bearer JWT)', false);
+    } else if (getToken()) {
+      await loadAllMovies(false);
+    }
+    return;
+  }
+
   try {
     activeChip = category;
-    const movies = await apiRequest(`/movies/?category=${encodeURIComponent(category)}`);
-    renderMovies(movies, `GET /movies/?category=${category}`, false);
-    showToast(`Se encontraron ${movies.length} película(s) en "${category}".`, 'success');
+    const movies = await apiRequest(`/movies/?category=${encodeURIComponent(term)}`);
+    renderMovies(movies, `GET /movies/?category=${term}`, false);
   } catch (err) {
-    renderMovies([], `GET /movies/?category=${category}`, false);
+    if (allMovies.length > 0) {
+      const localMatches = getLocalCategoryMatches(term);
+      if (localMatches.length > 0) {
+        activeChip = '';
+        renderMovies(localMatches, `Filtro similar: "${term}"`, false);
+        return;
+      }
+    }
+    renderMovies([], `GET /movies/?category=${term}`, false);
     showToast(`Filtro por categoría: ${err.message}`, 'error');
   }
 }
@@ -393,11 +444,11 @@ els.loginForm.addEventListener('submit', async (e) => {
 
 els.logoutBtn.addEventListener('click', () => {
   setToken('');
+  allMovies = [];
   currentMovies = [];
   knownCategories = [];
   els.categoryChips.innerHTML = '';
   els.catalogCount.textContent = '0 películas mostradas';
-  els.activeQueryLabel.textContent = 'Sesión cerrada';
   els.moviesContainer.innerHTML =
     '<div class="empty-state"><p>Sesión cerrada. Inicia sesión para consultar GET /movies.</p></div>';
   showToast('Sesión cerrada.', 'info');
@@ -454,28 +505,124 @@ els.cancelEditBtn.addEventListener('click', () => {
   showToast('Edición cancelada.', 'info');
 });
 
-els.loadAllBtn.addEventListener('click', () => loadAllMovies(true));
+els.loadAllBtn.addEventListener('click', () => loadAllMovies(false));
 
-els.searchByIdForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const id = Number(els.searchIdInput.value);
+async function searchById(rawId) {
+  const id = Number(rawId);
   if (!id) return;
-
   try {
     activeChip = '';
     const movie = await apiRequest(`/movies/${id}`);
     renderMovies([movie], `GET /movies/${id}`, false);
-    showToast(`Película #${id} encontrada.`, 'success');
   } catch (err) {
     renderMovies([], `GET /movies/${id}`, false);
     showToast(`Búsqueda por ID: ${err.message}`, 'error');
+  }
+}
+
+els.searchIdInput.addEventListener('input', () => {
+  const raw = els.searchIdInput.value.trim();
+
+  if (idDebounceTimer) {
+    clearTimeout(idDebounceTimer);
+    idDebounceTimer = null;
+  }
+
+  if (!raw) {
+    activeChip = 'ALL';
+    if (allMovies.length > 0) {
+      renderMovies(allMovies, '', false);
+    } else if (getToken()) {
+      loadAllMovies(false);
+    }
+    return;
+  }
+
+  if (allMovies.length > 0) {
+    const filtered = allMovies.filter((movie) => String(movie.id) === raw);
+    activeChip = '';
+    renderMovies(filtered, '', false);
+    return;
+  }
+
+  const num = Number(raw);
+  if (num >= 1) {
+    idDebounceTimer = setTimeout(() => {
+      searchById(num);
+    }, 300);
+  }
+});
+
+els.searchByIdForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const raw = els.searchIdInput.value.trim();
+  if (!raw) {
+    if (allMovies.length > 0) {
+      activeChip = 'ALL';
+      renderMovies(allMovies, '', false);
+    } else if (getToken()) {
+      await loadAllMovies(false);
+    }
+    return;
+  }
+  await searchById(raw);
+});
+
+els.filterCategoryInput.addEventListener('input', () => {
+  const raw = els.filterCategoryInput.value.trim();
+
+  if (categoryDebounceTimer) {
+    clearTimeout(categoryDebounceTimer);
+    categoryDebounceTimer = null;
+  }
+
+  if (!raw) {
+    activeChip = 'ALL';
+    if (allMovies.length > 0) {
+      renderMovies(allMovies, 'GET /movies (Bearer JWT)', false);
+    } else if (getToken()) {
+      loadAllMovies(false);
+    }
+    return;
+  }
+
+  if (allMovies.length > 0) {
+    const filtered = getLocalCategoryMatches(raw);
+    const matchingCats = [...new Set(filtered.map((m) => m.category))];
+    activeChip = matchingCats.length === 1 ? matchingCats[0] : '';
+    renderMovies(filtered, `Filtro en vivo: "${raw}"`, false);
+    return;
+  }
+
+  if (raw.length >= 3) {
+    categoryDebounceTimer = setTimeout(() => {
+      filterByCategory(raw);
+    }, 300);
   }
 });
 
 els.filterCategoryForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const category = els.filterCategoryInput.value.trim();
-  if (!category) return;
+  if (!category) {
+    if (allMovies.length > 0) {
+      activeChip = 'ALL';
+      renderMovies(allMovies, 'GET /movies (Bearer JWT)', false);
+    } else if (getToken()) {
+      await loadAllMovies(false);
+    }
+    return;
+  }
+
+  if (category.length < 3) {
+    if (allMovies.length > 0) {
+      const filtered = getLocalCategoryMatches(category);
+      activeChip = '';
+      renderMovies(filtered, `Filtro en vivo: "${category}"`, false);
+    }
+    return;
+  }
+
   await filterByCategory(category);
 });
 
