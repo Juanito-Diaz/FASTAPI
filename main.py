@@ -1,5 +1,6 @@
 from typing import Optional
 from fastapi import FastAPI, Body, Path, Query, Request, Response, HTTPException, Depends
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.security import HTTPBearer
 from fastapi.encoders import jsonable_encoder
@@ -14,14 +15,25 @@ app = FastAPI(
     version="0.0.1",
 )
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 Base.metadata.create_all(bind=engine)
 
 
 class BearerJWT(HTTPBearer):
     async def __call__(self, request: Request):
         auth = await super().__call__(request)
-        data = validateToken(auth.credentials)
-        if data['email'] != 'briandevita16@gmail.com':
+        try:
+            data = validateToken(auth.credentials)
+        except Exception:
+            raise HTTPException(status_code=401, detail='Token inválido o expirado')
+        if data.get('email') != 'briandevita16@gmail.com':
             raise HTTPException(status_code=403, detail='Credenciales incorrectas')
 
 
@@ -43,13 +55,16 @@ class Movie(BaseModel):
 def login(user: User):
     if user.email == 'briandevita16@gmail.com' and user.password == '123':
         token: str = createToken(user.dict())
-        print(token)
         return JSONResponse(content=token)
+    raise HTTPException(status_code=401, detail='Credenciales incorrectas')
 
 
 @app.get('/', tags=['Inicio'])
 def read_root():
-    return HTMLResponse('<h2>Hola Mundo</h2>')
+    return HTMLResponse(
+        '<h2>API Películas con FastAPI</h2>'
+        '<p>Documentación interactiva disponible en <a href="/docs">/docs</a>.</p>'
+    )
 
 
 @app.get('/portal')
@@ -97,12 +112,13 @@ def get_movies_by_category(category: str = Query(min_length=3, max_length=15)):
 def create_movie(movie: Movie):
     db = Session()
     try:
-        new_movie = ModelMovie(**movie.dict())
+        new_movie = ModelMovie(**movie.dict(exclude_none=True))
         db.add(new_movie)
         db.commit()
+        db.refresh(new_movie)
         return JSONResponse(
             status_code=201,
-            content={'message': 'Se ha cargado una nueva película', 'movie': [movie.dict()]}
+            content={'message': 'Se ha cargado una nueva película', 'movie': jsonable_encoder(new_movie)}
         )
     finally:
         db.close()

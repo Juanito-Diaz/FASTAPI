@@ -57,3 +57,6 @@ htmlcov/
 
 # Logs
 *.log
+
+# Vercel
+.vercel/

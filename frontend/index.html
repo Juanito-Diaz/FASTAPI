@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gestor de Películas — FastAPI + JWT</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>Gestor de Películas — FastAPI + JWT</h1>
+        <p class="subtitle">Cliente web conectado a API REST con autenticación Bearer JWT y CRUD completo</p>
+      </div>
+      <div class="topbar-controls">
+        <div class="api-url-group">
+          <label for="apiUrlInput">URL de la API</label>
+          <div class="api-url-row">
+            <input
+              type="url"
+              id="apiUrlInput"
+              placeholder="http://127.0.0.1:8000"
+              aria-label="URL base de la API"
+            />
+            <button type="button" id="saveApiUrlBtn" class="btn btn-secondary">Guardar URL</button>
+          </div>
+        </div>
+        <div class="status-badges">
+          <span id="authStatusBadge" class="badge badge-warn">Sin sesión JWT</span>
+        </div>
+      </div>
+    </header>
+
+    <div id="toastArea" class="toast-area" aria-live="polite"></div>
+
+    <main class="main-grid">
+      <section class="sidebar-col">
+        <!-- Sección 1: Autenticación JWT -->
+        <article class="card">
+          <div class="card-header">
+            <h2>1. Autenticación JWT</h2>
+            <span class="endpoint-tag">POST /login</span>
+          </div>
+          <form id="loginForm" class="form-stack">
+            <div class="field">
+              <label for="loginEmail">Correo electrónico</label>
+              <input
+                type="email"
+                id="loginEmail"
+                required
+                placeholder="briandevita16@gmail.com"
+                autocomplete="username"
+              />
+            </div>
+            <div class="field">
+              <label for="loginPassword">Contraseña</label>
+              <input
+                type="password"
+                id="loginPassword"
+                required
+                placeholder="•••"
+                autocomplete="current-password"
+              />
+            </div>
+            <p class="hint">
+              Credenciales de prueba: <code>briandevita16@gmail.com</code> / <code>123</code>
+            </p>
+            <div class="btn-row">
+              <button type="submit" id="loginBtn" class="btn btn-primary">Iniciar sesión</button>
+              <button type="button" id="logoutBtn" class="btn btn-danger-outline" disabled>Cerrar sesión</button>
+            </div>
+          </form>
+
+          <div class="token-box" id="tokenBox">
+            <div class="token-box-header">
+              <span>Token JWT activo</span>
+              <button type="button" id="copyTokenBtn" class="btn-link" disabled>Copiar</button>
+            </div>
+            <code id="tokenPreview">No autenticado. Inicia sesión para obtener el token.</code>
+          </div>
+        </article>
+
+        <!-- Sección 2: Crear / Editar Película -->
+        <article class="card">
+          <div class="card-header">
+            <h2 id="movieFormTitle">2. Nueva Película</h2>
+            <span id="movieFormEndpoint" class="endpoint-tag">POST /movies</span>
+          </div>
+          <form id="movieForm" class="form-stack">
+            <input type="hidden" id="editingMovieId" value="" />
+
+            <div class="field">
+              <label for="movieTitle">Título (5–60 caracteres)</label>
+              <input
+                type="text"
+                id="movieTitle"
+                required
+                minlength="5"
+                maxlength="60"
+                placeholder="Ej. Interstellar"
+              />
+            </div>
+
+            <div class="field">
+              <label for="movieOverview">Sinopsis (15–100 caracteres)</label>
+              <textarea
+                id="movieOverview"
+                rows="3"
+                required
+                minlength="15"
+                maxlength="100"
+                placeholder="Ej. Un equipo de exploradores viaja a través de un agujero de gusano..."
+              ></textarea>
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label for="movieYear">Año</label>
+                <input
+                  type="number"
+                  id="movieYear"
+                  required
+                  min="1888"
+                  max="2100"
+                  value="2023"
+                />
+              </div>
+              <div class="field">
+                <label for="movieRating">Calificación (1.0–10.0)</label>
+                <input
+                  type="number"
+                  id="movieRating"
+                  required
+                  min="1.0"
+                  max="10.0"
+                  step="0.1"
+                  value="8.5"
+                />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="movieCategory">Categoría (3–50 caracteres)</label>
+              <input
+                type="text"
+                id="movieCategory"
+                required
+                minlength="3"
+                maxlength="50"
+                placeholder="Ej. Ciencia Ficción"
+              />
+            </div>
+
+            <div class="btn-row">
+              <button type="submit" id="movieSubmitBtn" class="btn btn-primary">Crear película</button>
+              <button type="button" id="cancelEditBtn" class="btn btn-secondary" hidden>Cancelar edición</button>
+            </div>
+          </form>
+        </article>
+      </section>
+
+      <!-- Sección 3: Catálogo y Búsqueda -->
+      <section class="catalog-col">
+        <article class="card catalog-card">
+          <div class="card-header">
+            <div>
+              <h2>3. Catálogo de Películas</h2>
+              <p class="card-subtitle">Consulta general protegida por JWT, búsqueda por ID o filtro por categoría</p>
+            </div>
+            <button type="button" id="loadAllBtn" class="btn btn-primary">Cargar todas</button>
+          </div>
+
+          <div class="filters-bar">
+            <form id="searchByIdForm" class="filter-group">
+              <label for="searchIdInput">Buscar por ID</label>
+              <div class="inline-input">
+                <input type="number" id="searchIdInput" min="1" max="100" placeholder="ID (1-100)" required />
+                <button type="submit" class="btn btn-secondary">Buscar</button>
+              </div>
+            </form>
+
+            <form id="filterCategoryForm" class="filter-group">
+              <label for="filterCategoryInput">Filtrar por categoría</label>
+              <div class="inline-input">
+                <input
+                  type="text"
+                  id="filterCategoryInput"
+                  minlength="3"
+                  maxlength="15"
+                  placeholder="Ej. Acción"
+                  required
+                />
+                <button type="submit" class="btn btn-secondary">Filtrar</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="catalog-meta">
+            <span id="catalogCount">0 películas mostradas</span>
+            <span id="activeQueryLabel" class="query-label">Sin consulta ejecutada</span>
+          </div>
+
+          <div id="moviesContainer" class="movies-grid">
+            <div class="empty-state">
+              <p>Inicia sesión con JWT y presiona <strong>Cargar todas</strong>, o realiza una búsqueda por ID/categoría.</p>
+            </div>
+          </div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
