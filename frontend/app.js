@@ -1,4 +1,4 @@
-const DEFAULT_API_URL = 'http://127.0.0.1:8000';
+const DEFAULT_API_URL = 'https://fastapi-brown-mu.vercel.app';
 const STORAGE_KEYS = {
   apiUrl: 'fastapi_movies_api_url',
   token: 'fastapi_movies_jwt_token',
