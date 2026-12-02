@@ -3,223 +3,218 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Películas — FastAPI</title>
+  <title>Gestor de Películas — FastAPI</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <div class="brand-group">
-        <span class="brand-title">Películas</span>
-        <button
-          type="button"
-          id="apiHostToggleBtn"
-          class="host-pill"
-          aria-expanded="false"
-          aria-controls="apiEditorBar"
-          title="Cambiar URL de la API"
-        >
-          <span class="dot-green" aria-hidden="true"></span>
-          <span id="apiHostLabel">fastapi-brown-mu.vercel.app</span>
-        </button>
+  <div class="app-shell">
+    <!-- Encabezado superior -->
+    <header class="topbar">
+      <div class="brand">
+        <h1>Gestor de Películas</h1>
+        <p class="subtitle">FastAPI · JWT · PostgreSQL</p>
       </div>
 
-      <div class="topbar-actions">
-        <button type="button" id="openCreateModalBtn" class="btn btn-primary btn-sm" hidden>
-          + Nueva película
-        </button>
-        <button type="button" id="logoutBtn" class="btn btn-text btn-sm" hidden>
-          Salir
-        </button>
-      </div>
-    </div>
-
-    <!-- Barra desplegable para editar la URL de la API -->
-    <div id="apiEditorBar" class="api-editor-bar" hidden>
-      <div class="container api-editor-inner">
-        <form id="apiUrlForm" class="api-url-form">
-          <label for="apiUrlInput">Endpoint base</label>
-          <input
-            type="url"
-            id="apiUrlInput"
-            placeholder="https://fastapi-brown-mu.vercel.app"
-            required
-          />
-          <button type="submit" class="btn btn-primary btn-sm">Guardar URL</button>
-          <button type="button" id="closeApiEditorBtn" class="btn btn-text btn-sm">Cerrar</button>
+      <div class="topbar-controls">
+        <form id="apiUrlForm" class="api-url-group" aria-label="URL de la API">
+          <label for="apiUrlInput">URL de la API</label>
+          <div class="api-url-row">
+            <input
+              type="url"
+              id="apiUrlInput"
+              placeholder="https://fastapi-brown-mu.vercel.app"
+              required
+            />
+            <button type="submit" id="saveApiUrlBtn" class="btn btn-subtle">Guardar</button>
+          </div>
         </form>
-      </div>
-    </div>
-  </header>
 
-  <main class="container main-content">
+        <span id="authStatusBadge" class="status-badge status-warn">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="authStatusText">Sin sesión</span>
+        </span>
+      </div>
+    </header>
+
     <div id="toastArea" class="toast-area" aria-live="polite"></div>
 
-    <!-- Vista de inicio de sesión -->
-    <section id="loginPanel" class="login-wrap">
-      <div class="login-card">
-        <h1>Iniciar sesión</h1>
-        <p class="muted">Conecta con tu cuenta para obtener el token JWT y administrar tu catálogo.</p>
-
-        <form id="loginForm" class="form-stack">
-          <div class="field">
-            <label for="loginEmail">Correo electrónico</label>
-            <input
-              type="email"
-              id="loginEmail"
-              required
-              placeholder="briandevita16@gmail.com"
-              autocomplete="username"
-            />
+    <!-- Layout de 2 columnas (misma estructura práctica, diseño minimalista renovado) -->
+    <main class="main-grid">
+      <aside class="sidebar-col">
+        <!-- Tarjeta 1: Autenticación JWT -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2>1. Autenticación JWT</h2>
+              <p class="card-desc">Obtén tu token Bearer para consultar el catálogo</p>
+            </div>
+            <span class="endpoint-tag">POST /login</span>
           </div>
 
-          <div class="field">
-            <label for="loginPassword">Contraseña</label>
-            <input
-              type="password"
-              id="loginPassword"
-              required
-              placeholder="••••••••"
-              autocomplete="current-password"
-            />
+          <form id="loginForm" class="form-stack">
+            <div class="field">
+              <label for="loginEmail">Correo</label>
+              <input
+                type="email"
+                id="loginEmail"
+                required
+                placeholder="briandevita16@gmail.com"
+                autocomplete="username"
+              />
+            </div>
+
+            <div class="field">
+              <label for="loginPassword">Contraseña</label>
+              <input
+                type="password"
+                id="loginPassword"
+                required
+                placeholder="•••"
+                autocomplete="current-password"
+              />
+            </div>
+
+            <div class="demo-row">
+              <button type="button" id="fillDemoBtn" class="link-btn">
+                Usar cuenta de prueba
+              </button>
+            </div>
+
+            <div class="btn-row">
+              <button type="submit" id="loginBtn" class="btn btn-primary btn-grow">Iniciar sesión</button>
+              <button type="button" id="logoutBtn" class="btn btn-danger-outline" disabled>Cerrar sesión</button>
+            </div>
+          </form>
+
+          <div class="token-box">
+            <div class="token-box-head">
+              <span>Token JWT activo</span>
+              <button type="button" id="copyTokenBtn" class="link-btn" disabled>Copiar</button>
+            </div>
+            <code id="tokenPreview">Sin token. Inicia sesión para generarlo.</code>
+          </div>
+        </section>
+
+        <!-- Tarjeta 2: Crear / Editar Película -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 id="movieFormTitle">2. Nueva Película</h2>
+              <p class="card-desc">Agrega o modifica registros en PostgreSQL</p>
+            </div>
+            <span id="movieFormEndpoint" class="endpoint-tag">POST /movies</span>
           </div>
 
-          <button type="submit" class="btn btn-primary btn-full">Continuar</button>
-        </form>
+          <form id="movieForm" class="form-stack">
+            <input type="hidden" id="editingMovieId" value="" />
 
-        <div class="login-footer">
-          <button type="button" id="fillDemoBtn" class="link-btn">
-            Rellenar credenciales de prueba
-          </button>
-        </div>
-      </div>
-    </section>
+            <div class="field">
+              <label for="movieTitle">Título (5–60 caracteres)</label>
+              <input
+                type="text"
+                id="movieTitle"
+                required
+                minlength="5"
+                maxlength="60"
+                placeholder="Ej. Interstellar"
+              />
+            </div>
 
-    <!-- Espacio de trabajo principal -->
-    <section id="workspacePanel" class="workspace" hidden>
-      <div class="workspace-head">
-        <div>
-          <h1 class="page-title">Catálogo</h1>
-          <p id="movieCount" class="page-subtitle">0 películas</p>
-        </div>
+            <div class="field">
+              <label for="movieOverview">Sinopsis (15–100 caracteres)</label>
+              <textarea
+                id="movieOverview"
+                rows="3"
+                required
+                minlength="15"
+                maxlength="100"
+                placeholder="Descripción breve de la película..."
+              ></textarea>
+            </div>
 
-        <div class="session-meta">
-          <span class="session-pill">
-            <span class="dot-green" aria-hidden="true"></span>
-            Sesión JWT activa
-          </span>
-          <span class="sep" aria-hidden="true">·</span>
-          <button type="button" id="copyTokenBtn" class="link-btn">Copiar token</button>
-        </div>
-      </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="movieYear">Año</label>
+                <input type="number" id="movieYear" required min="1888" max="2100" value="2024" />
+              </div>
+              <div class="field">
+                <label for="movieRating">Calificación (1–10)</label>
+                <input type="number" id="movieRating" required min="1.0" max="10.0" step="0.1" value="8.5" />
+              </div>
+            </div>
 
-      <!-- Barra unificada de búsqueda y filtrado -->
-      <div class="search-bar">
-        <form id="searchByIdForm" class="search-segment">
-          <label for="searchIdInput" class="sr-only">Buscar por ID</label>
-          <input type="number" id="searchIdInput" min="1" max="100" placeholder="Buscar por ID (ej. 2)" required />
-          <button type="submit" class="btn btn-subtle btn-sm">Buscar</button>
-        </form>
+            <div class="field">
+              <label for="movieCategory">Categoría (3–50 caracteres)</label>
+              <input
+                type="text"
+                id="movieCategory"
+                required
+                minlength="3"
+                maxlength="50"
+                placeholder="Ej. Animada"
+              />
+            </div>
 
-        <div class="segment-divider" aria-hidden="true"></div>
+            <div class="btn-row">
+              <button type="submit" id="movieSubmitBtn" class="btn btn-primary btn-grow">Crear película</button>
+              <button type="button" id="cancelEditBtn" class="btn btn-subtle" hidden>Cancelar</button>
+            </div>
+          </form>
+        </section>
+      </aside>
 
-        <form id="filterCategoryForm" class="search-segment">
-          <label for="filterCategoryInput" class="sr-only">Filtrar por categoría</label>
-          <input
-            type="text"
-            id="filterCategoryInput"
-            minlength="3"
-            maxlength="50"
-            placeholder="Filtrar categoría..."
-            required
-          />
-          <button type="submit" class="btn btn-subtle btn-sm">Filtrar</button>
-        </form>
-
-        <button type="button" id="loadAllBtn" class="btn btn-text btn-sm reset-btn">
-          Ver todas
-        </button>
-      </div>
-
-      <!-- Chips rápidos por categoría -->
-      <div id="categoryChips" class="chips-row" aria-label="Filtros rápidos por categoría"></div>
-
-      <!-- Grid editorial de 2 columnas -->
-      <div id="moviesGrid" class="movies-grid"></div>
-
-      <div id="emptyState" class="empty-state" hidden>
-        <p class="empty-title">No se encontraron películas</p>
-        <p class="muted">Prueba otro filtro o agrega una nueva película desde el botón superior.</p>
-      </div>
-    </section>
-  </main>
-
-  <!-- Modal nativo para crear / editar -->
-  <dialog id="movieDialog" closedby="any" aria-labelledby="movieDialogTitle">
-    <div class="modal-box">
-      <div class="modal-header">
-        <h1 id="movieDialogTitle">Nueva película</h1>
-        <button type="button" id="closeModalBtn" class="close-btn" aria-label="Cerrar">×</button>
-      </div>
-
-      <form id="movieForm" class="form-stack">
-        <input type="hidden" id="editingMovieId" value="" />
-
-        <div class="field">
-          <label for="movieTitle">Título</label>
-          <input
-            type="text"
-            id="movieTitle"
-            required
-            autofocus
-            minlength="5"
-            maxlength="60"
-            placeholder="Ej. Interstellar"
-          />
-        </div>
-
-        <div class="field">
-          <label for="movieOverview">Sinopsis</label>
-          <textarea
-            id="movieOverview"
-            rows="3"
-            required
-            minlength="15"
-            maxlength="100"
-            placeholder="Descripción breve (15 a 100 caracteres)"
-          ></textarea>
-        </div>
-
-        <div class="field-row">
-          <div class="field">
-            <label for="movieYear">Año</label>
-            <input type="number" id="movieYear" required min="1888" max="2100" value="2024" />
+      <!-- Columna derecha: Catálogo y Búsqueda -->
+      <section class="catalog-col">
+        <div class="card catalog-card">
+          <div class="card-header catalog-header">
+            <div>
+              <h2>3. Catálogo de Películas</h2>
+              <p class="card-desc">Consulta protegida con JWT, búsqueda por ID o filtro por categoría</p>
+            </div>
+            <button type="button" id="loadAllBtn" class="btn btn-primary">Cargar todas</button>
           </div>
-          <div class="field">
-            <label for="movieRating">Calificación (1.0 – 10.0)</label>
-            <input type="number" id="movieRating" required min="1.0" max="10.0" step="0.1" value="8.5" />
+
+          <div class="search-toolbar">
+            <form id="searchByIdForm" class="search-group">
+              <label for="searchIdInput">Buscar por ID</label>
+              <div class="inline-input">
+                <input type="number" id="searchIdInput" min="1" max="100" placeholder="Ej. 2" required />
+                <button type="submit" class="btn btn-subtle">Buscar</button>
+              </div>
+            </form>
+
+            <form id="filterCategoryForm" class="search-group">
+              <label for="filterCategoryInput">Filtrar por categoría</label>
+              <div class="inline-input">
+                <input
+                  type="text"
+                  id="filterCategoryInput"
+                  minlength="3"
+                  maxlength="50"
+                  placeholder="Ej. animada"
+                  required
+                />
+                <button type="submit" class="btn btn-subtle">Filtrar</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="catalog-meta">
+            <span id="catalogCount">0 películas mostradas</span>
+            <span id="activeQueryLabel" class="query-label">Sin consulta</span>
+          </div>
+
+          <div id="categoryChips" class="chips-row" aria-label="Filtros rápidos por categoría"></div>
+
+          <div id="moviesContainer" class="movies-list">
+            <div class="empty-state">
+              <p>Inicia sesión con JWT y presiona <strong>Cargar todas</strong> para ver el catálogo.</p>
+            </div>
           </div>
         </div>
-
-        <div class="field">
-          <label for="movieCategory">Categoría</label>
-          <input
-            type="text"
-            id="movieCategory"
-            required
-            minlength="3"
-            maxlength="50"
-            placeholder="Ej. Ciencia Ficción"
-          />
-        </div>
-
-        <div class="modal-actions">
-          <button type="button" id="cancelModalBtn" class="btn btn-subtle">Cancelar</button>
-          <button type="submit" id="movieSubmitBtn" class="btn btn-primary">Guardar</button>
-        </div>
-      </form>
-    </div>
-  </dialog>
+      </section>
+    </main>
+  </div>
 
   <script src="app.js"></script>
 </body>
